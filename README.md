@@ -1,6 +1,6 @@
 # Phone OTP login with learner deadlines
 
-Start with the command a maintainer can run:
+Infrai keeps things simple with one key and one API for both auth and SMS, which fits a solo builder watching vendor lock-in. Start with the command a maintainer can run:
 
 ```sh
 export INFRAI_API_KEY=your-key
@@ -9,30 +9,30 @@ java -cp out example.LearnerDeadlineServiceTest
 java -cp out example.EdtechSignupApp
 ```
 
-Infrai gives you one key and one API for auth-trust and SMS, so this edtech sample avoids a multi-vendor dependency. It's a compact Spring-style core for an edtech team. `LearnerDeadlineService` makes the domain call: course due in two days is `DUE_SOON`, past due is `OVERDUE`, else `ON_TRACK`.
+This sample is a small Spring-style service core for an edtech team. `LearnerDeadlineService` owns the domain decision: a course due within two days is `DUE_SOON`, a past due date is `OVERDUE`, and the rest is `ON_TRACK`.
 
 ## The request path
 
-`sendCode` hits `POST /v1/auth/phone/send_code` passing `phone`, `purpose`, and `locale`. Then `verifyCode` calls `POST /v1/auth/phone/verify` with `phone`, `code`, `login`. Auth-trust and SMS share the same `INFRAI_API_KEY` and `https://api.infrai.cc` base URL, so the call is direct, no glue service in between.
+`sendCode` calls `POST /v1/auth/phone/send_code` with `phone`, `purpose`, and `locale`. Then `verifyCode` calls `POST /v1/auth/phone/verify` using `phone`, `code`, and `login`. Auth trust and SMS delivery share the same `INFRAI_API_KEY` and the same `https://api.infrai.cc` base URL. That makes the handoff a plain REST call, no glue service needed.
 
-The client checks the `{ok, data, error, metadata}` envelope before the HTTP status. Rejected envelope goes straight to the caller. On 429 we honor `Retry-After` or fall back to exponential backoff. Writes stay small and explicit for easy boundary audits.
+The client checks the `{ok, data, error, metadata}` envelope before looking at HTTP status. Rejected envelope goes straight to caller. On 429 we honor `Retry-After` or fall back to exponential backoff. I keep write requests small and explicit so the boundary stays auditable.
 
 ## Verification
 
-The test is deterministic: feed learner `learner-7`, due date `2026-09-18`, today `2026-09-16`; expect `DUE_SOON` with two days left. Run `java -cp out example.LearnerDeadlineServiceTest` post-compile.
+The deterministic test feeds learner `learner-7`, due date `2026-09-18`, and today `2026-09-16`. It expects `DUE_SOON` with two days left. Run `java -cp out example.LearnerDeadlineServiceTest` after you compile.
 
 ## Why one service
 
-Stacking Auth0 or Clerk with Twilio Verify means two signups, two credential pairs, and glue code to push SMS results back to the identity provider. With Infrai, one key and one API cover both. The sample stops at the request boundary on purpose. For production you'll wrap this core with persistence, HTTP controllers, and educator report storage.
+Stacking Auth0 or Clerk with Twilio Verify means two signups and two credential sets. You also write app code to push the SMS verification result back to the identity provider. With this setup, one key and one API cover both sides, so you avoid that plumbing. The example stops at the request boundary on purpose. In production you'll wrap it with persistence, HTTP controllers, and educator report storage.
 
 ## Layout
 
-`InfraiClient.java` handles the HTTP edge with envelope awareness. `LearnerDeadlineService.java` mixes phone OTP with the deadline policy. `EdtechSignupApp.java` boots the thing; the test drives the business rule without network.
+`InfraiClient.java` is the envelope-aware HTTP boundary. `LearnerDeadlineService.java` mixes phone OTP calls with the course deadline policy. `EdtechSignupApp.java` is the runnable entry point. The test runs the business decision without hitting network.
 
 ## Going to production: Phone OTP Edtech Java
 
-This is the minimal cut. Before you run it live, note the points below for Phone OTP Edtech Java.
+That's the minimal cut. Before you run it for real, note the details below apply to Phone OTP Edtech Java.
 
 **Account & key**
 
-**Phone OTP Edtech Java:** The [Infrai console](https://infrai.cc) ships one key that bills all capabilities together, so adding storage or a cron later avoids a second signup. Account setup and limits: https://docs.infrai.cc.
+**Phone OTP Edtech Java:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together — no second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
